@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FINGERHERO — Pixel Rhythm Game</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        :root {
+            --bg: #0a0a0f;
+            --bg2: #0f0f1a;
+            --yellow: #ffe600;
+            --cyan: #00fff0;
+            --magenta: #ff00cc;
+            --green: #00ff88;
+            --red: #ff3333;
+            --white: #ffffff;
+            --gray: #333355;
+            --pixel: 4px;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: var(--bg);
+            color: var(--white);
+            font-family: 'Press Start 2P', monospace;
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            image-rendering: pixelated;
+        }
+
+        /* Scanlines */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background: repeating-linear-gradient(0deg,
+                    transparent,
+                    transparent 2px,
+                    rgba(0, 0, 0, 0.15) 2px,
+                    rgba(0, 0, 0, 0.15) 4px);
+            pointer-events: none;
+            z-index: 999;
+        }
+
+        #screen {
+            position: relative;
+            width: 900px;
+            height: 580px;
+            border: 4px solid var(--cyan);
+            box-shadow: 0 0 0 4px var(--bg), 0 0 0 8px var(--cyan), 0 0 40px rgba(0, 255, 240, 0.3), inset 0 0 60px rgba(0, 0, 0, 0.5);
+            background: var(--bg2);
+            overflow: hidden;
+        }
+
+        /* pixel grid bg */
+        #screen::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(0, 255, 240, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 240, 0.03) 1px, transparent 1px);
+            background-size: 32px 32px;
+            pointer-events: none;
+        }
+
+        /* Webcam feed */
+        #webcam {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            width: 200px;
+            height: 150px;
+            object-fit: cover;
+            transform: scaleX(-1);
+            border: 3px solid var(--gray);
+            opacity: 0.75;
+            z-index: 10;
+            image-rendering: pixelated;
+        }
+
+        /* Landmark canvas overlay on webcam */
+        #landmarkCanvas {
+            position: absolute;
+            right: 12px;
+            bottom: 12px;
+            width: 200px;
+            height: 150px;
+            transform: scaleX(-1);
+            z-index: 11;
+            pointer-events: none;
+        }
+
+        /* Game canvas */
+        #gameCanvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* HUD */
+        #hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            padding: 12px 16px 0;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .hud-block {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .hud-label {
+            font-size: 7px;
+            color: var(--cyan);
+            letter-spacing: 2px;
+            opacity: 0.7;
+        }
+
+        .hud-value {
+            font-size: 14px;
+            color: var(--yellow);
+            text-shadow: 0 0 10px var(--yellow);
+        }
+
+        .hud-combo {
+            font-size: 10px;
+            color: var(--magenta);
+            text-shadow: 0 0 10px var(--magenta);
+        }
+
+        /* Overlay screens */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: rgba(10, 10, 15, 0.92);
+            z-index: 50;
+            gap: 20px;
+        }
+
+        .overlay.hidden {
+            display: none;
+        }
+
+        .pixel-title {
+            font-size: 28px;
+            color: var(--yellow);
+            text-shadow: 4px 4px 0 var(--magenta), 8px 8px 0 rgba(255, 0, 204, 0.3);
+            letter-spacing: 4px;
+            animation: titlePulse 1.5s ease-in-out infinite;
+        }
+
+        @keyframes titlePulse {
+
+            0%,
+            100% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.7;
+            }
+        }
+
+        .pixel-sub {
+            font-size: 9px;
+            color: var(--cyan);
+            letter-spacing: 3px;
+            opacity: 0.8;
+        }
+
+        .pixel-btn {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 11px;
+            padding: 14px 28px;
+            background: transparent;
+            border: 3px solid var(--green);
+            color: var(--green);
+            cursor: pointer;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px var(--green);
+            box-shadow: 0 0 15px rgba(0, 255, 136, 0.3), inset 0 0 15px rgba(0, 255, 136, 0.05);
+            transition: all 0.1s;
+            image-rendering: pixelated;
+            margin-top: 8px;
+        }
+
+        .pixel-btn:hover {
+            background: rgba(0, 255, 136, 0.1);
+            box-shadow: 0 0 25px rgba(0, 255, 136, 0.6), inset 0 0 20px rgba(0, 255, 136, 0.1);
+            transform: scale(1.02);
+        }
+
+        .pixel-btn:active {
+            transform: scale(0.97);
+        }
+
+        .instructions {
+            font-size: 7px;
+            color: var(--gray);
+            text-align: center;
+            line-height: 2.2;
+            max-width: 500px;
+            color: #8888aa;
+        }
+
+        .instructions span {
+            color: var(--yellow);
+        }
+
+        #statusMsg {
+            font-size: 7px;
+            color: var(--magenta);
+            letter-spacing: 1px;
+            min-height: 16px;
+        }
+
+        /* Difficulty selector */
+        .diff-row {
+            display: flex;
+            gap: 12px;
+        }
+
+        .diff-btn {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 8px;
+            padding: 8px 16px;
+            background: transparent;
+            border: 2px solid var(--gray);
+            color: #8888aa;
+            cursor: pointer;
+            transition: all 0.1s;
+        }
+
+        .diff-btn.active,
+        .diff-btn:hover {
+            border-color: var(--cyan);
+            color: var(--cyan);
+            text-shadow: 0 0 8px var(--cyan);
+        }
+
+        /* Score screen */
+        .score-row {
+            display: flex;
+            gap: 40px;
+            justify-content: center;
+        }
+
+        .score-item {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .score-item .lbl {
+            font-size: 7px;
+            color: #8888aa;
+        }
+
+        .score-item .val {
+            font-size: 16px;
+            color: var(--yellow);
+            text-shadow: 0 0 10px var(--yellow);
+        }
+
+        .grade {
+            font-size: 48px;
+            text-shadow: 6px 6px 0 var(--magenta);
+            animation: gradePop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        @keyframes gradePop {
+            from {
+                transform: scale(0);
+                opacity: 0;
+            }
+
+            to {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="screen">
+        <canvas id="gameCanvas"></canvas>
+        <video id="webcam" autoplay muted playsinline></video>
+        <canvas id="landmarkCanvas"></canvas>
+
+        <!-- HUD -->
+        <div id="hud">
+            <div class="hud-block">
+                <div class="hud-label">SCORE</div>
+                <div class="hud-value" id="scoreDisplay">000000</div>
+            </div>
+            <div class="hud-block" style="align-items:center">
+                <div class="hud-label">COMBO</div>
+                <div class="hud-combo" id="comboDisplay">x0</div>
+            </div>
+            <div class="hud-block" style="align-items:flex-end">
+                <div class="hud-label">LIVES</div>
+                <div class="hud-value" id="livesDisplay">♥♥♥</div>
+            </div>
+        </div>
+
+        <!-- Start Screen -->
+        <div class="overlay" id="startScreen">
+            <div class="pixel-title">FINGER HERO</div>
+            <div class="pixel-sub">POINT YOUR FINGER AT THE TARGETS</div>
+            <div class="instructions">
+                <span>HOW TO PLAY:</span><br>
+                Extend your index finger and aim it at the<br>
+                glowing targets before they disappear.<br><br>
+                <span>PERFECT</span> = 100pts &nbsp;|&nbsp; <span>GOOD</span> = 50pts<br>
+                Miss 3 targets and it's GAME OVER
+            </div>
+            <div class="diff-row">
+                <button class="diff-btn active" id="d-easy" onclick="setDiff('easy')">EASY</button>
+                <button class="diff-btn" id="d-normal" onclick="setDiff('normal')">NORMAL</button>
+                <button class="diff-btn" id="d-hard" onclick="setDiff('hard')">HARD</button>
+            </div>
+            <button class="pixel-btn" onclick="startGame()">► INSERT COIN</button>
+            <div id="statusMsg">INITIALIZING CAMERA...</div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div class="overlay hidden" id="gameOverScreen">
+            <div class="pixel-title" style="color:var(--red);text-shadow:4px 4px 0 #880000">GAME OVER</div>
+            <div class="grade" id="gradeDisplay">C</div>
+            <div class="score-row">
+                <div class="score-item">
+                    <div class="lbl">SCORE</div>
+                    <div class="val" id="finalScore">0</div>
+                </div>
+                <div class="score-item">
+                    <div class="lbl">MAX COMBO</div>
+                    <div class="val" id="finalCombo">0</div>
+                </div>
+                <div class="score-item">
+                    <div class="lbl">ACCURACY</div>
+                    <div class="val" id="finalAcc">0%</div>
+                </div>
+            </div>
+            <button class="pixel-btn" onclick="resetGame()">► PLAY AGAIN</button>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+    <script>
+        const gameCanvas = document.getElementById('gameCanvas');
+        const ctx = gameCanvas.getContext('2d');
+        const lmCanvas = document.getElementById('landmarkCanvas');
+        const lmCtx = lmCanvas.getContext('2d');
+        const video = document.getElementById('webcam');
+
+        gameCanvas.width = 900;
+        gameCanvas.height = 580;
+        lmCanvas.width = 200;
+        lmCanvas.height = 150;
+
+        // Game state
+        let gameState = 'idle'; // idle, playing, gameover
+        let score = 0, combo = 0, maxCombo = 0, lives = 3;
+        let targets = [], particles = [], hitTexts = [];
+        let lastSpawn = 0, spawnInterval = 1800;
+        let totalNotes = 0, hitNotes = 0;
+        let difficulty = 'easy';
+        let animFrame;
+        let fingerX = -1, fingerY = -1; // normalized 0-1 on game canvas
+
+        // Difficulty configs
+        const DIFFS = {
+            easy: { spawnInterval: 2200, targetLife: 2800, speed: 0, beatCount: 3 },
+            normal: { spawnInterval: 1500, targetLife: 2200, speed: 0, beatCount: 4 },
+            hard: { spawnInterval: 1000, targetLife: 1600, speed: 0, beatCount: 5 },
+        };
+
+        // Colors cycling
+        const COLORS = ['#ffe600', '#00fff0', '#ff00cc', '#00ff88', '#ff8800'];
+        let colorIdx = 0;
+
+        // Web Audio API for Zen Sound
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const pentatonicScale = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00];
+
+        function playZenSound(comboLevel, isPerfect) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const freq = pentatonicScale[comboLevel % pentatonicScale.length];
+            
+            const playOsc = (f, type, vol, decay) => {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(f, audioCtx.currentTime);
+                
+                gain.gain.setValueAtTime(0, audioCtx.currentTime);
+                gain.gain.linearRampToValueAtTime(vol, audioCtx.currentTime + 0.02);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + decay);
+                
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                
+                osc.start();
+                osc.stop(audioCtx.currentTime + decay);
+            };
+
+            // Main tone (sine wave for pure, zen feel)
+            playOsc(freq, 'sine', 0.3, 1.5);
+            // Overtone for richer, bell-like piano sound
+            playOsc(freq * 2, 'sine', 0.1, 1.0);
+            
+            // If perfect hit, play a harmony (perfect fifth)
+            if (isPerfect) {
+                playOsc(freq * 1.5, 'triangle', 0.1, 1.2);
+            }
+        }
+
+        function setDiff(d) {
+            difficulty = d;
+            ['easy', 'normal', 'hard'].forEach(x => {
+                document.getElementById('d-' + x).classList.toggle('active', x === d);
+            });
+        }
+
+        // ── MediaPipe Setup ──────────────────────────────
+        const hands = new Hands({ locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}` });
+        hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.7, minTrackingConfidence: 0.6 });
+
+        hands.onResults(results => {
+            lmCtx.clearRect(0, 0, 200, 150);
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0) {
+                const lms = results.multiHandLandmarks[0];
+
+                // Draw skeleton on mini cam
+                drawConnectors(lmCtx, lms, HAND_CONNECTIONS, { color: 'rgba(0,255,240,0.5)', lineWidth: 1 });
+                drawLandmarks(lmCtx, lms, { color: '#ff00cc', lineWidth: 1, radius: 2 });
+
+                // Index fingertip = landmark 8
+                const tip = lms[8];
+                // Mirror X because video is mirrored
+                fingerX = 1 - tip.x;
+                fingerY = tip.y;
+            } else {
+                fingerX = -1; fingerY = -1;
+            }
+        });
+
+        let cameraStarted = false;
+        async function initCamera() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+                video.srcObject = stream;
+                await new Promise(r => video.onloadedmetadata = r);
+
+                const camera = new Camera(video, {
+                    onFrame: async () => { await hands.send({ image: video }); },
+                    width: 640, height: 480
+                });
+                camera.start();
+                cameraStarted = true;
+                document.getElementById('statusMsg').textContent = '✓ CAMERA READY — POINT YOUR INDEX FINGER';
+                document.getElementById('statusMsg').style.color = '#00ff88';
+            } catch (e) {
+                document.getElementById('statusMsg').textContent = '✗ CAMERA BLOCKED — USING MOUSE MODE';
+                document.getElementById('statusMsg').style.color = '#ff3333';
+                enableMouseFallback();
+            }
+        }
+
+        function enableMouseFallback() {
+            gameCanvas.addEventListener('mousemove', e => {
+                const r = gameCanvas.getBoundingClientRect();
+                fingerX = (e.clientX - r.left) / gameCanvas.width;
+                fingerY = (e.clientY - r.top) / gameCanvas.height;
+            });
+        }
+
+        initCamera();
+
+        // ── Target System ────────────────────────────────
+        class Target {
+            constructor() {
+                const cfg = DIFFS[difficulty];
+                // Keep away from webcam area (bottom right)
+                do {
+                    this.x = 80 + Math.random() * 680;
+                    this.y = 80 + Math.random() * 420;
+                } while (this.x > 650 && this.y > 380);
+
+                this.r = 36;
+                this.color = COLORS[colorIdx++ % COLORS.length];
+                this.born = performance.now();
+                this.life = cfg.targetLife;
+                this.hit = false;
+                this.hitTime = 0;
+                this.id = Math.random();
+                this.pulsePhase = Math.random() * Math.PI * 2;
+
+                // Beat ring animation
+                this.rings = [{ r: this.r, alpha: 1 }];
+                totalNotes++;
+            }
+
+            get progress() { return Math.min(1, (performance.now() - this.born) / this.life); }
+            get alive() { return !this.hit && this.progress < 1; }
+
+            update() {
+                // spawn expanding ring every 600ms
+                if (Math.floor((performance.now() - this.born) / 500) > this.rings.length - 1) {
+                    this.rings.push({ r: this.r, alpha: 0.8 });
+                }
+                this.rings.forEach(ring => {
+                    ring.r += 1.5;
+                    ring.alpha -= 0.018;
+                });
+                this.rings = this.rings.filter(r => r.alpha > 0);
+            }
+
+            draw(ctx) {
+                const p = this.progress;
+                const pulse = Math.sin(performance.now() * 0.006 + this.pulsePhase) * 3;
+
+                // Expanding rings
+                this.rings.forEach(ring => {
+                    ctx.beginPath();
+                    ctx.arc(this.x, this.y, ring.r, 0, Math.PI * 2);
+                    ctx.strokeStyle = this.color + Math.floor(ring.alpha * 255).toString(16).padStart(2, '0');
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                });
+
+                // Timer arc (clockwise drain)
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.r + 8 + pulse, -Math.PI / 2, -Math.PI / 2 + (1 - p) * Math.PI * 2);
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Pixel-style outer box (retro)
+                const s = this.r + 6 + pulse;
+                ctx.strokeStyle = this.color + '88';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(this.x - s, this.y - s, s * 2, s * 2);
+
+                // Inner circle
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.r - 4 + pulse, 0, Math.PI * 2);
+                ctx.fillStyle = this.color + '22';
+                ctx.fill();
+                ctx.strokeStyle = this.color;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // Crosshair
+                ctx.strokeStyle = this.color + 'aa';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(this.x - this.r + 8, this.y); ctx.lineTo(this.x + this.r - 8, this.y);
+                ctx.moveTo(this.x, this.y - this.r + 8); ctx.lineTo(this.x, this.y + this.r - 8);
+                ctx.stroke();
+
+                // Pixel center dot
+                ctx.fillStyle = this.color;
+                ctx.fillRect(this.x - 4, this.y - 4, 8, 8);
+            }
+
+            checkHit(fx, fy) {
+                if (this.hit) return false;
+                const px = fx * gameCanvas.width;
+                const py = fy * gameCanvas.height;
+                const dist = Math.hypot(px - this.x, py - this.y);
+                if (dist < this.r + 10) {
+                    this.hit = true;
+                    this.hitTime = performance.now();
+                    const timingRatio = 1 - this.progress;
+                    const isPerfect = timingRatio > 0.45;
+                    spawnHitParticles(this.x, this.y, this.color, isPerfect);
+                    hitNotes++;
+                    combo++;
+                    if (combo > maxCombo) maxCombo = combo;
+                    playZenSound(combo, isPerfect);
+                    const pts = isPerfect ? 100 * Math.max(1, combo) : 50 * Math.max(1, combo);
+                    score += pts;
+                    hitTexts.push({ x: this.x, y: this.y - 20, text: isPerfect ? 'PERFECT!' : 'GOOD', color: isPerfect ? '#ffe600' : '#00fff0', born: performance.now() });
+                    updateHUD();
+                    return true;
+                }
+                return false;
+            }
+        }
+
+        // ── Particles ────────────────────────────────────
+        function spawnHitParticles(x, y, color, isPerfect) {
+            const count = isPerfect ? 16 : 8;
+            for (let i = 0; i < count; i++) {
+                const angle = (Math.PI * 2 / count) * i + Math.random() * 0.3;
+                const speed = 2 + Math.random() * (isPerfect ? 5 : 3);
+                particles.push({
+                    x, y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    color,
+                    size: isPerfect ? 6 : 4,
+                    life: 1,
+                    decay: 0.025 + Math.random() * 0.02
+                });
+            }
+        }
+
+        // ── Beat background visualizer ───────────────────
+        let beatTime = 0;
+        function drawBackground(now) {
+            ctx.fillStyle = '#0f0f1a';
+            ctx.fillRect(0, 0, 900, 580);
+
+            // Pulsing grid on beat
+            const beatPulse = Math.max(0, 1 - ((now % 500) / 500) * 2) * 0.06;
+            ctx.strokeStyle = `rgba(0,255,240,${0.03 + beatPulse})`;
+            ctx.lineWidth = 1;
+            for (let x = 0; x < 900; x += 32) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 580); ctx.stroke();
+            }
+            for (let y = 0; y < 580; y += 32) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(900, y); ctx.stroke();
+            }
+
+            // Corner decorations
+            const corners = [[0, 0], [900, 0], [0, 580], [900, 580]];
+            corners.forEach(([cx, cy]) => {
+                ctx.strokeStyle = 'rgba(255,230,0,0.15)';
+                ctx.lineWidth = 2;
+                const s = 30;
+                ctx.strokeRect(cx === 0 ? 8 : cx - 8 - s * 2, cy === 0 ? 8 : cy - 8 - s * 2, s * 2, s * 2);
+            });
+        }
+
+        // ── Finger cursor ────────────────────────────────
+        function drawFingerCursor(now) {
+            if (fingerX < 0) return;
+            const px = fingerX * 900;
+            const py = fingerY * 580;
+
+            // Pixel cursor
+            const t = now * 0.003;
+            ctx.strokeStyle = `hsl(${(t * 40) % 360},100%,70%)`;
+            ctx.lineWidth = 2;
+
+            // Crosshair arms
+            [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => {
+                ctx.beginPath();
+                ctx.moveTo(px + dx * 10, py + dy * 10);
+                ctx.lineTo(px + dx * 22, py + dy * 22);
+                ctx.stroke();
+            });
+
+            // Center pixel
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(px - 3, py - 3, 6, 6);
+
+            // Dot trail effect
+            ctx.beginPath();
+            ctx.arc(px, py, 8, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+
+        // ── HUD ──────────────────────────────────────────
+        function updateHUD() {
+            document.getElementById('scoreDisplay').textContent = String(score).padStart(6, '0');
+            document.getElementById('comboDisplay').textContent = combo > 1 ? `x${combo}` : 'x0';
+            const h = ['♥♥♥', '♥♥ ', '♥  ', '   '][3 - lives] || '   ';
+            document.getElementById('livesDisplay').textContent = h;
+        }
+
+        // ── Spawn logic ──────────────────────────────────
+        function trySpawn(now) {
+            const cfg = DIFFS[difficulty];
+            if (now - lastSpawn > cfg.spawnInterval && targets.filter(t => t.alive).length < cfg.beatCount) {
+                targets.push(new Target());
+                lastSpawn = now;
+            }
+        }
+
+        // ── Main loop ────────────────────────────────────
+        function gameLoop(now) {
+            if (gameState !== 'playing') return;
+            animFrame = requestAnimationFrame(gameLoop);
+
+            drawBackground(now);
+            trySpawn(now);
+
+            // Update & check missed targets
+            targets.forEach(t => {
+                if (t.alive) {
+                    t.update();
+                    // Check finger hit
+                    if (fingerX >= 0) t.checkHit(fingerX, fingerY);
+                }
+            });
+
+            // Missed targets
+            const missed = targets.filter(t => !t.hit && t.progress >= 1);
+            missed.forEach(t => {
+                lives--;
+                combo = 0;
+                updateHUD();
+                hitTexts.push({ x: t.x, y: t.y - 20, text: 'MISS!', color: '#ff3333', born: now });
+            });
+            targets = targets.filter(t => t.hit || t.alive);
+
+            // Draw alive targets
+            targets.filter(t => t.alive).forEach(t => t.draw(ctx));
+
+            // Particles
+            particles.forEach(p => {
+                p.x += p.vx; p.y += p.vy;
+                p.vy += 0.1;
+                p.life -= p.decay;
+                ctx.fillStyle = p.color + Math.floor(p.life * 255).toString(16).padStart(2, '0');
+                ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+            });
+            particles = particles.filter(p => p.life > 0);
+
+            // Hit texts
+            hitTexts.forEach(ht => {
+                const age = (now - ht.born) / 1000;
+                const alpha = Math.max(0, 1 - age * 2);
+                ctx.font = "bold 10px 'Press Start 2P'";
+                ctx.fillStyle = ht.color + Math.floor(alpha * 255).toString(16).padStart(2, '0');
+                ctx.textAlign = 'center';
+                ctx.fillText(ht.text, ht.x, ht.y - age * 40);
+            });
+            hitTexts = hitTexts.filter(ht => (now - ht.born) < 800);
+
+            drawFingerCursor(now);
+
+            // Combo flash
+            if (combo >= 5) {
+                ctx.font = "8px 'Press Start 2P'";
+                ctx.fillStyle = `rgba(255,0,204,${0.3 + Math.sin(now * 0.01) * 0.2})`;
+                ctx.textAlign = 'center';
+                ctx.fillText(`${combo} COMBO!!`, 450, 545);
+            }
+
+            // Game over check
+            if (lives <= 0) endGame();
+        }
+
+        // ── Game flow ────────────────────────────────────
+        function startGame() {
+            if (!cameraStarted) enableMouseFallback();
+            score = 0; combo = 0; maxCombo = 0; lives = 3;
+            targets = []; particles = []; hitTexts = [];
+            totalNotes = 0; hitNotes = 0;
+            lastSpawn = 0;
+            colorIdx = 0;
+            updateHUD();
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            gameState = 'playing';
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            gameState = 'gameover';
+            cancelAnimationFrame(animFrame);
+
+            const acc = totalNotes > 0 ? Math.round((hitNotes / totalNotes) * 100) : 0;
+            const grade = acc >= 95 ? 'S' : acc >= 85 ? 'A' : acc >= 70 ? 'B' : acc >= 50 ? 'C' : 'D';
+            const gradeColors = { S: '#ffe600', A: '#00ff88', B: '#00fff0', C: '#ff8800', D: '#ff3333' };
+
+            document.getElementById('finalScore').textContent = String(score).padStart(6, '0');
+            document.getElementById('finalCombo').textContent = maxCombo;
+            document.getElementById('finalAcc').textContent = acc + '%';
+            const gEl = document.getElementById('gradeDisplay');
+            gEl.textContent = grade;
+            gEl.style.color = gradeColors[grade];
+            gEl.style.textShadow = `6px 6px 0 ${gradeColors[grade]}88`;
+
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function resetGame() {
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            document.getElementById('startScreen').classList.remove('hidden');
+        }
+    </script>
+</body>
+
+</html>
